@@ -422,7 +422,7 @@ class ChatController extends BaseController
         $aprobadores = $concurso->usuario_califica_reputacion ? explode(',', $concurso->usuario_califica_reputacion) : null;
         $emails = [];
         if ($aprobadores) {
-            $emails = array_map([$this, 'getEmailUser'], $aprobadores);
+            $emails = array_values(array_filter(array_map([$this, 'getEmailUser'], $aprobadores)));
         }
         // Al creador sólo si sigue activo: un usuario dado de baja no recibe mails.
         foreach ($concurso->clienteEmailsNotificables() as $clienteEmail) {
@@ -498,7 +498,9 @@ class ChatController extends BaseController
 
     public function getEmailUser($user)
     {
-        return User::find($user)->email;
+        // Usuario inexistente o dado de baja: null (quien llama lo saltea).
+        $found = User::find($user);
+        return $found ? $found->email : null;
     }
 
     public function getMessage(Request $request, Response $response)

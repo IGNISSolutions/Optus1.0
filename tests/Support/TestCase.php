@@ -63,6 +63,10 @@ abstract class TestCase extends BaseTestCase
         // Rutas con nombre (route() las usa al armar steps/breadcrumbs).
         require __DIR__ . '/../../routes/web.php';
 
+        // validator() de app/Kernel/Helper.php, igual que en Kernel::boot().
+        $container->register(new \App\Providers\TranslationServiceProvider());
+        require __DIR__ . '/../../app/Dependency/Validator.php';
+
         $_SESSION = [];
         EmailService::reset();
     }

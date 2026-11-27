@@ -13,7 +13,7 @@ curl -L https://phar.phpunit.de/phpunit-9.6.phar -o tests/phpunit.phar
 php tests/phpunit.phar -c tests/phpunit.xml
 ```
 
-Requisitos: PHP 7.4+ con `pdo_sqlite`. (Se probaron con PHP 8.0.)
+Requisitos: PHP 7.3+ con `pdo_sqlite` (PHPUnit 9). Se corrieron con PHP 8.0; producción es PHP 7.2, así que el código de `app/` se verifica además con PHPCompatibility (`--runtime-set testVersion 7.2`).
 
 - `Support/Schema.php` arma las tablas a partir de los modelos (`$fillable`,
   `$dates`); si un test nuevo necesita una columna o tabla que los modelos no

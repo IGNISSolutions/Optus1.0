@@ -15,9 +15,13 @@ class EmailService
     /** @var array<int, array{subject: string, to: string[], alias: mixed}> */
     public static $sent = [];
 
+    /** @var string[] direcciones para las que el envío falla (simula un error SMTP) */
+    public static $failFor = [];
+
     public static function reset()
     {
         self::$sent = [];
+        self::$failFor = [];
     }
 
     /** @return string[] todas las direcciones a las que se intentó mandar algo */
@@ -42,6 +46,10 @@ class EmailService
         if (empty(array_filter($to))) {
             // Igual que PHPMailer real: sin destinatarios el envío falla.
             return ['success' => false, 'message' => 'You must provide at least one recipient email address.'];
+        }
+
+        if (array_intersect($to, self::$failFor)) {
+            return ['success' => false, 'message' => 'SMTP Error: simulado en tests.'];
         }
 
         self::$sent[] = ['subject' => $subject, 'to' => $to, 'alias' => $alias];

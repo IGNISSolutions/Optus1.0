@@ -167,14 +167,18 @@ class TechnicalProposalController extends BaseController
                     ];
 
                     // Sin destinatarios (p. ej. creador dado de baja y sin evaluadores): no se envía ese mail
+                    foreach ($emails as $i => $email) {
+                        $emails[$i]['email_to'] = array_values(array_filter((array) $email['email_to']));
+                    }
                     $emails = array_values(array_filter($emails, function ($email) {
-                        return !empty(array_filter((array) $email['email_to']));
+                        return !empty($email['email_to']);
                     }));
 
                     // Envía los correos
                     $results = $emailService->sendMultiple($emails);
 
-                    // Manejo de resultados
+                    // Manejo de resultados: un envío fallido revierte la propuesta
+                    $success = true;
                     foreach ($results as $res) {
                         if (!$res['success']) {
                             $success = false;
@@ -183,8 +187,6 @@ class TechnicalProposalController extends BaseController
                             break;
                         }
                     }
-
-                    $success = true;
                 } else {
                     $success = false;
                     $message = $result['message'];
@@ -1418,7 +1420,9 @@ class TechnicalProposalController extends BaseController
 
     public function getEmailUser($user)
     {
-        return User::find($user)->email;
+        // Usuario inexistente o dado de baja: null (quien llama lo saltea).
+        $found = User::find($user);
+        return $found ? $found->email : null;
     }
 
     public function newRound(Request $request, Response $response)
