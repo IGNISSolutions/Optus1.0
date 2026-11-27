@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\RateSystem;
 use App\Models\CustomerCompanyStatus;
 use App\Models\Concurso;
+use App\Models\Relations\HasManyThroughWithTrashedParents;
 
 class CustomerCompany extends Model
 {
@@ -98,15 +99,36 @@ class CustomerCompany extends Model
         return $result;
     }
 
+    /**
+     * Licitaciones creadas por cualquier usuario de la empresa, incluidos los
+     * usuarios dados de baja: borrar un usuario no tiene que ocultar sus
+     * licitaciones al resto de la empresa.
+     */
     public function getAllConcursosByCompany()
     {
-        // dd($this);
-        return $this->hasManyThrough(Concurso::class, User::class, 'customer_company_id', 'id_cliente', 'id', 'id');
+        return $this->concursosThroughUsersWithTrashed();
     }
 
     public function getAllConcursosCanceled()
     {
-        return $this->hasManyThrough(Concurso::class, User::class, 'customer_company_id', 'id_cliente', 'id', 'id')->whereNotNull('concursos.deleted_at');
+        return $this->concursosThroughUsersWithTrashed()->whereNotNull('concursos.deleted_at');
+    }
+
+    /**
+     * hasManyThrough(Concurso, User) sin el filtro users.deleted_at IS NULL
+     * (equivalente a withTrashedParents(), que no existe en illuminate 5.8).
+     */
+    protected function concursosThroughUsersWithTrashed()
+    {
+        return new HasManyThroughWithTrashedParents(
+            $this->newRelatedInstance(Concurso::class)->newQuery(),
+            $this,
+            new User,
+            'customer_company_id',
+            'id_cliente',
+            'id',
+            'id'
+        );
     }
 
         public function getAllSolpedsByCompany()

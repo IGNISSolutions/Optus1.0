@@ -329,9 +329,38 @@ class Concurso extends Model
         return $this->hasOne(ConcursoPlantillaItem::class, 'concurso_id', 'id');
     }
 
+    /**
+     * Usuario que creó la licitación. Incluye usuarios dados de baja para que
+     * sus licitaciones sigan mostrando quién las creó. Para mandarle un mail
+     * usar clienteNotificable() / clienteEmailsNotificables().
+     */
     public function cliente()
     {
-        return $this->belongsTo(User::class, 'id_cliente', 'id');
+        return $this->belongsTo(User::class, 'id_cliente', 'id')->withTrashed();
+    }
+
+    /**
+     * El creador de la licitación sólo si sigue activo (no dado de baja).
+     *
+     * @return User|null
+     */
+    public function clienteNotificable()
+    {
+        $cliente = $this->cliente;
+
+        return ($cliente && !$cliente->trashed()) ? $cliente : null;
+    }
+
+    /**
+     * Destinatarios de mail para el creador: vacío si fue dado de baja o no tiene email.
+     *
+     * @return string[]
+     */
+    public function clienteEmailsNotificables()
+    {
+        $cliente = $this->clienteNotificable();
+
+        return ($cliente && !empty($cliente->email)) ? [$cliente->email] : [];
     }
 
     public function supervisor()

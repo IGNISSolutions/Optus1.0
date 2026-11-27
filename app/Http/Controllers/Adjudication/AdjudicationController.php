@@ -91,12 +91,16 @@ class AdjudicationController extends BaseController
                 'oferente' => $oferente,
             ]);
             
-            $result = $emailService->send(
-                $html,
-                $subject,
-                [$concurso->cliente->email],
-                $concurso->cliente->full_name
-            );
+            // Al creador sólo si sigue activo: un usuario dado de baja no recibe mails.
+            $clienteEmails = $concurso->clienteEmailsNotificables();
+            if (!empty($clienteEmails)) {
+                $result = $emailService->send(
+                    $html,
+                    $subject,
+                    $clienteEmails,
+                    $concurso->cliente->full_name
+                );
+            }
             //if (!$result['success']) {
             //    $error = true;
             //}

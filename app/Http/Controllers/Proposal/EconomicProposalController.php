@@ -161,7 +161,8 @@ class EconomicProposalController extends BaseController
                         [
                             'message' => $message1,
                             'subject' => $concurso->nombre . ' - Propuesta Económica',
-                            'email_to' => [$concurso->cliente->email],
+                            // El creador sólo si sigue activo (no dado de baja)
+                            'email_to' => $concurso->clienteEmailsNotificables(),
                             'alias' => '',
                         ],
                         [
@@ -171,6 +172,11 @@ class EconomicProposalController extends BaseController
                             'alias' => '',
                         ]
                     ];
+
+                    // Sin destinatarios (creador dado de baja): no se envía ese mail
+                    $emails = array_values(array_filter($emails, function ($email) {
+                        return !empty($email['email_to']);
+                    }));
 
                     $results = $emailService->sendMultiple($emails);
 

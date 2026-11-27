@@ -423,11 +423,18 @@ class ChatController extends BaseController
         $emails = [];
         if ($aprobadores) {
             $emails = array_map([$this, 'getEmailUser'], $aprobadores);
-        } else {
-            $emails[] = $concurso->cliente->email;
         }
-        if (!in_array($concurso->cliente->email, $emails)) {
-            $emails[] = $concurso->cliente->email;
+        // Al creador sólo si sigue activo: un usuario dado de baja no recibe mails.
+        foreach ($concurso->clienteEmailsNotificables() as $clienteEmail) {
+            if (!in_array($clienteEmail, $emails)) {
+                $emails[] = $clienteEmail;
+            }
+        }
+        if (empty($emails)) {
+            return [
+                'success' => true,
+                'message' => 'Mensaje enviado con éxito.'
+            ];
         }
         $title = 'Nueva consulta en muro de tipo ' . $type;
         $subject = $concurso->nombre . ' - ' . $title;

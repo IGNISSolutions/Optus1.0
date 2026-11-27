@@ -1154,13 +1154,20 @@ class ConcursoController extends BaseController
                 'etapa' => $etapa_declination
             ]);
 
-            $result = $emailService->send(
-                $html,
-                $subject,
-                [$concurso->cliente->email],
-                $concurso->cliente->full_name
-            );
-            $success = $result['success'];
+            // Al creador sólo si sigue activo: un usuario dado de baja no recibe mails
+            // (y no se revierte la declinación por no tener a quién avisar).
+            $clienteEmails = $concurso->clienteEmailsNotificables();
+            if (!empty($clienteEmails)) {
+                $result = $emailService->send(
+                    $html,
+                    $subject,
+                    $clienteEmails,
+                    $concurso->cliente->full_name
+                );
+                $success = $result['success'];
+            } else {
+                $success = true;
+            }
             if ($success) {
                 $connection->commit();
                 $message = 'Concurso declinado con éxito.';

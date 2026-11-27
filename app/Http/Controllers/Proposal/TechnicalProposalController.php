@@ -153,7 +153,8 @@ class TechnicalProposalController extends BaseController
                             'subject' => $concurso->nombre . ' - Propuesta Técnica',
                             'email_to' => array_merge(
                                 array_map([$this, 'getEmailUser'], $concurso->ficha_tecnica_usuario_evalua ? explode(',', $concurso->ficha_tecnica_usuario_evalua) : []),
-                                [$concurso->cliente->email]
+                                // El creador sólo si sigue activo (no dado de baja)
+                                $concurso->clienteEmailsNotificables()
                             ),
                             'alias' => '',
                         ],
@@ -164,6 +165,11 @@ class TechnicalProposalController extends BaseController
                             'alias' => '',
                         ],
                     ];
+
+                    // Sin destinatarios (p. ej. creador dado de baja y sin evaluadores): no se envía ese mail
+                    $emails = array_values(array_filter($emails, function ($email) {
+                        return !empty(array_filter((array) $email['email_to']));
+                    }));
 
                     // Envía los correos
                     $results = $emailService->sendMultiple($emails);

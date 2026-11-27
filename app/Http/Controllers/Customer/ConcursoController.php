@@ -864,44 +864,19 @@ class ConcursoController extends BaseController
                         // Esto permite encontrar clientes cuyo nombre es solo números (ej: "0938")
                         // También busca coincidencias parciales en ID (ej: "29" encuentra 529, 129, etc.)
                         $created = $created->filter(function ($item) use ($searchTerm) {
-                            return 
-                                !!stristr((string)$item->id, trim($searchTerm)) ||
-                                !!stristr($item->nombre, trim($searchTerm)) ||
-                                !!stristr($item->cliente->customer_company->business_name, trim($searchTerm)) ||
-                                !!stristr($item->cliente->full_name, trim($searchTerm)) ||
-                                !!stristr($item->solicitud_compra, trim($searchTerm)) ||
-                                !!stristr($item->area_sol, trim($searchTerm));
-                                
+                            return $this->concursoMatchesSearchTerm($item, $searchTerm);
                         });
                         
                         $evaluating = $evaluating->filter(function ($item) use ($searchTerm) {
-                            return 
-                                !!stristr((string)$item->id, trim($searchTerm)) ||
-                                !!stristr($item->nombre, trim($searchTerm)) ||
-                                !!stristr($item->cliente->customer_company->business_name, trim($searchTerm)) ||
-                                !!stristr($item->cliente->full_name, trim($searchTerm)) ||
-                                !!stristr($item->solicitud_compra, trim($searchTerm)) ||
-                                !!stristr($item->area_sol, trim($searchTerm));
+                            return $this->concursoMatchesSearchTerm($item, $searchTerm);
                         });
                         
                         $created_with_trashed = $created_with_trashed->filter(function ($item) use ($searchTerm) {
-                            return 
-                                !!stristr((string)$item->id, trim($searchTerm)) ||
-                                !!stristr($item->nombre, trim($searchTerm)) ||
-                                !!stristr($item->cliente->customer_company->business_name, trim($searchTerm)) ||  
-                                !!stristr($item->cliente->full_name, trim($searchTerm)) ||
-                                !!stristr($item->solicitud_compra, trim($searchTerm)) ||  
-                                !!stristr($item->area_sol, trim($searchTerm));
+                            return $this->concursoMatchesSearchTerm($item, $searchTerm);
                         });
 
                         $deleted_with_trashed = $deleted_with_trashed->filter(function ($item) use ($searchTerm) {
-                            return
-                                !!stristr((string)$item->id, trim($searchTerm)) ||
-                                !!stristr($item->nombre, trim($searchTerm)) ||
-                                !!stristr($item->cliente->customer_company->business_name, trim($searchTerm)) ||  
-                                !!stristr($item->cliente->full_name, trim($searchTerm)) ||
-                                !!stristr($item->solicitud_compra, trim($searchTerm)) ||  
-                                !!stristr($item->area_sol, trim($searchTerm));
+                            return $this->concursoMatchesSearchTerm($item, $searchTerm);
                         });
                     }
                 }
@@ -1367,7 +1342,7 @@ class ConcursoController extends BaseController
                             return 
                                 !!stristr((string)$item->id, trim($searchTerm)) ||
                                 !!stristr($item->nombre, trim($searchTerm)) ||
-                                !!stristr($item->cliente->full_name, trim($searchTerm));
+                                !!stristr($item->cliente ? (string) $item->cliente->full_name : '', trim($searchTerm));
                         });
                     }
                 }
@@ -1715,9 +1690,9 @@ class ConcursoController extends BaseController
         return [
             'Id' => $concurso->id,
             'Nombre' => $concurso->nombre,
-            'Solicitante' => $concurso->cliente->customer_company->business_name,
+            'Solicitante' => $concurso->cliente && $concurso->cliente->customer_company ? $concurso->cliente->customer_company->business_name : null,
             'AreaSolicitante' => $concurso->area_sol, //Agregado por bauti 
-            'UsuarioSolicitante' => $concurso->cliente->full_name, //Agregado por valen 
+            'UsuarioSolicitante' => $concurso->cliente ? $concurso->cliente->full_name : null, //Agregado por valen 
             'NumSolicitud' => $concurso->solicitud_compra, //Agregado por el fede
             'FechaLimite' => $concurso->fecha_limite->format('d-m-Y H:i'),
             'FechaLimiteOrden' => $concurso->fecha_limite->format('Y-m-d H:i:s'), //Agregado por benja
@@ -1916,8 +1891,8 @@ class ConcursoController extends BaseController
                     $concurso->inicio_subasta->format('H:i:s') :
                     null,
                 'Nombre' => $concurso->nombre,
-                'Solicitante' => $concurso->cliente->customer_company->business_name,
-                'Administrador' => ucwords(strtolower($concurso->cliente->full_name)),
+                'Solicitante' => $concurso->cliente && $concurso->cliente->customer_company ? $concurso->cliente->customer_company->business_name : null,
+                'Administrador' => $concurso->cliente ? ucwords(strtolower($concurso->cliente->full_name)) : null,
                 'Tipologia' => $concurso->tipo_concurso_nombre,
                 'TipoOperacion' => $concurso->alcance->nombre,
                 'Portrait' => $concurso->portrait,
