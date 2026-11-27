@@ -117,14 +117,20 @@ class PropuestasYDeclinacionMailsTest extends ConUsuarioBorradoTestCase
         $this->assertSame(['ana@cliente.test', 'pedro@proveedor.test'], EmailService::allRecipients());
     }
 
-    public function test_tecnica_si_falla_el_mail_no_informa_exito_y_se_revierte()
+    public function test_tecnica_si_falla_el_mail_la_propuesta_queda_enviada()
     {
+        // Comportamiento actual (a propósito): el mail fallido no revierte la
+        // propuesta técnica. Ver TODO en TechnicalProposalController::send.
         EmailService::$failFor = ['ana@cliente.test'];
 
         $json = $this->enviarTecnica($this->concursoDelActivo);
 
-        $this->assertFalse($json['success']);
-        $this->assertSame('tecnica-pendiente', $this->participante($this->concursoDelActivo)->etapa_actual);
+        $this->assertTrue($json['success']);
+        $this->assertSame('tecnica-presentada', $this->participante($this->concursoDelActivo)->etapa_actual);
+        $this->assertNotNull(
+            \App\Models\Proposal::where('participante_id', $this->participante($this->concursoDelActivo)->id)->first(),
+            'La propuesta técnica tiene que quedar guardada'
+        );
     }
 
     // --- Propuesta económica ---

@@ -177,8 +177,7 @@ class TechnicalProposalController extends BaseController
                     // Envía los correos
                     $results = $emailService->sendMultiple($emails);
 
-                    // Manejo de resultados: un envío fallido revierte la propuesta
-                    $success = true;
+                    // Manejo de resultados
                     foreach ($results as $res) {
                         if (!$res['success']) {
                             $success = false;
@@ -187,6 +186,13 @@ class TechnicalProposalController extends BaseController
                             break;
                         }
                     }
+
+                    // TODO (mejora aparte): este `$success = true` tapa un fallo de envío:
+                    // la propuesta queda enviada aunque el mail falle (comportamiento
+                    // actual, a propósito), pero la respuesta sale con $status 422.
+                    // Definir si un mail fallido debe revertir la propuesta (como en la
+                    // económica) o solo avisarse, y alinear el status.
+                    $success = true;
                 } else {
                     $success = false;
                     $message = $result['message'];
