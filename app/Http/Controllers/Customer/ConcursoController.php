@@ -2637,9 +2637,11 @@ class ConcursoController extends BaseController
                 'edificio_maquinas' => $create && !$is_copy ? 'no' : $concurso->edificio_maquinas,
                 
                 /// ROUNDS DATE-TIME ///
-                'ronda_actual' => $create && !$is_copy ? 'no' : $concurso->ronda_actual,
+                // Una licitación nueva (también una copia) arranca en ronda 1: no se
+                // arrastran ronda_actual ni las fechas de 2.ª a 5.ª ronda de la original.
+                'ronda_actual' => $create ? 'no' : $concurso->ronda_actual,
                 
-                'segunda_ronda_fecha' => ($create && !$is_copy) //<--- Early return for $create && !$is_copy
+                'segunda_ronda_fecha' => $create //<--- Early return for $create (copia incluida)
                     ? ''
                     : ($concurso->segunda_ronda_fecha_limite //<--- if a date exist in db return it with 'd-m-Y H:i' format, else return empty
                         ? $concurso->segunda_ronda_fecha_limite->format('d-m-Y H:i') 
@@ -2648,18 +2650,18 @@ class ConcursoController extends BaseController
                 // (Second round is named without _limite because another funtion uses "segunda_ronda_fecha_limite"
                 // and i dont want to break shit)
 
-                'tercera_ronda_fecha_limite' => ($create && !$is_copy)
+                'tercera_ronda_fecha_limite' => $create
                     ? ''
                     : ($concurso->tercera_ronda_fecha_limite 
                         ? $concurso->tercera_ronda_fecha_limite->format('d-m-Y H:i') 
                         : ''),
 
-                'cuarta_ronda_fecha_limite' => ($create && !$is_copy)
+                'cuarta_ronda_fecha_limite' => $create
                     ? ''
                     : ($concurso->cuarta_ronda_fecha_limite 
                         ? $concurso->cuarta_ronda_fecha_limite->format('d-m-Y H:i') 
                         : ''),
-                'quita_ronda_fecha_limite' => ($create && !$is_copy)
+                'quita_ronda_fecha_limite' => $create
                     ? ''
                     : ($concurso->quita_ronda_fecha_limite 
                         ? $concurso->quita_ronda_fecha_limite->format('d-m-Y H:i') 
@@ -3351,23 +3353,42 @@ class ConcursoController extends BaseController
         return $this->json($response, $result, $status);
     }
 
-    private function storeBidding($entity, $extra_fields)
+    /**
+     * Fechas de 2.ª a 5.ª ronda que trae el payload, solo de las rondas a las que
+     * la licitación ya llegó según $rondaActual (el de la base, no el del payload).
+     * Las de rondas no alcanzadas se descartan: pueden venir arrastradas de una
+     * copia aunque el front no las muestre. Devuelve [columna => 'd-m-Y H:i' o null].
+     */
+    private function fechasDeRondasAlcanzadas($entity, $rondaActual)
+    {
+        $rondaActual = max(1, (int) $rondaActual);
+        $payloadPorRonda = [
+            2 => 'segunda_ronda_fecha',
+            3 => 'tercera_ronda_fecha_limite',
+            4 => 'cuarta_ronda_fecha_limite',
+            5 => 'quita_ronda_fecha_limite',
+        ];
+
+        $fechas = [];
+        foreach ($payloadPorRonda as $ronda => $campoPayload) {
+            $valor = isset($entity->$campoPayload) ? $entity->$campoPayload : null;
+            $fechas[Concurso::CAMPOS_FECHA_NUEVA_RONDA[$ronda]] =
+                ($ronda <= $rondaActual && !empty($valor)) ? $valor : null;
+        }
+
+        return $fechas;
+    }
+
+    private function storeBidding($entity, $extra_fields, $rondaActual = 1)
     {
         $result = [];
     
         try {
-            //Store round dates in array
+            $fechasRondas = $this->fechasDeRondasAlcanzadas($entity, $rondaActual);
+
+            //La fecha económica es la de la última ronda alcanzada que tenga fecha (5.ª, 4.ª, 3.ª, 2.ª).
             $fechaLimiteEconomicas = null;
-            $roundDates = [
-                $entity->quita_ronda_fecha_limite ?? null,
-                $entity->cuarta_ronda_fecha_limite ?? null,
-                $entity->tercera_ronda_fecha_limite ?? null,
-                $entity->segunda_ronda_fecha ?? null,
-            ];
-    
-            //Loop the array, if one date is found then we are on a new round, so we store the first date that is present, then break.
-            //If for some reason another round is added in the future, add it first in the array :)
-            foreach ($roundDates as $date) {
+            foreach (array_reverse($fechasRondas) as $date) {
                 if (!empty($date)) {
                     $fechaLimiteEconomicas = Carbon::createFromFormat('d-m-Y H:i', $date)->format('Y-m-d H:i:s');
                     break;
@@ -3388,20 +3409,20 @@ class ConcursoController extends BaseController
     
                 'fecha_limite_economicas' => $fechaLimiteEconomicas,
     
-                'segunda_ronda_fecha_limite' => !empty($entity->segunda_ronda_fecha)
-                    ? Carbon::createFromFormat('d-m-Y H:i', $entity->segunda_ronda_fecha)->format('Y-m-d H:i:s')
+                'segunda_ronda_fecha_limite' => !empty($fechasRondas['segunda_ronda_fecha_limite'])
+                    ? Carbon::createFromFormat('d-m-Y H:i', $fechasRondas['segunda_ronda_fecha_limite'])->format('Y-m-d H:i:s')
                     : null,
     
-                'tercera_ronda_fecha_limite' => !empty($entity->tercera_ronda_fecha_limite)
-                    ? Carbon::createFromFormat('d-m-Y H:i', $entity->tercera_ronda_fecha_limite)->format('Y-m-d H:i:s')
+                'tercera_ronda_fecha_limite' => !empty($fechasRondas['tercera_ronda_fecha_limite'])
+                    ? Carbon::createFromFormat('d-m-Y H:i', $fechasRondas['tercera_ronda_fecha_limite'])->format('Y-m-d H:i:s')
                     : null,
     
-                'cuarta_ronda_fecha_limite' => !empty($entity->cuarta_ronda_fecha_limite)
-                    ? Carbon::createFromFormat('d-m-Y H:i', $entity->cuarta_ronda_fecha_limite)->format('Y-m-d H:i:s')
+                'cuarta_ronda_fecha_limite' => !empty($fechasRondas['cuarta_ronda_fecha_limite'])
+                    ? Carbon::createFromFormat('d-m-Y H:i', $fechasRondas['cuarta_ronda_fecha_limite'])->format('Y-m-d H:i:s')
                     : null,
     
-                'quita_ronda_fecha_limite' => !empty($entity->quita_ronda_fecha_limite)
-                    ? Carbon::createFromFormat('d-m-Y H:i', $entity->quita_ronda_fecha_limite)->format('Y-m-d H:i:s')
+                'quita_ronda_fecha_limite' => !empty($fechasRondas['quita_ronda_fecha_limite'])
+                    ? Carbon::createFromFormat('d-m-Y H:i', $fechasRondas['quita_ronda_fecha_limite'])->format('Y-m-d H:i:s')
                     : null,
     
                 'ficha_tecnica_fecha_limite' => ($entity->IncluyePrecalifTecnica === 'si' && !empty($entity->FechaLimiteTecnica))
@@ -5400,8 +5421,9 @@ class ConcursoController extends BaseController
         if ($is_online)
             $extra_fields = $this->storeAuction($entity, $extra_fields);
 
+        // Una licitación nueva (o una copia) siempre arranca en ronda 1.
         if ($is_sobrecerrado)
-            $extra_fields = $this->storeBidding($entity, $extra_fields);
+            $extra_fields = $this->storeBidding($entity, $extra_fields, 1);
 
         if ($is_go) {
             $gos = [
@@ -5719,7 +5741,8 @@ class ConcursoController extends BaseController
             $fecha_antigua = $concurso->fecha_limite_economicas;
 
 
-            $extra_fields = $this->storeBidding($entity, $extra_fields);
+            // La ronda sale de la base: el payload puede traer fechas de rondas no alcanzadas.
+            $extra_fields = $this->storeBidding($entity, $extra_fields, $concurso->ronda_actual);
 
             //  $txt = fopen('Li9onelw.txt','w');
             //  fwrite($txt,json_encode($fecha_antigua));

@@ -16,6 +16,8 @@ class Schema
     /** Columnas extra que el código usa pero los modelos no declaran. */
     const EXTRA_COLUMNS = [
         'concursos_tipo_operaciones' => ['nombre'],
+        'plantilla_precalificacion_tecnica' => ['nombre'],
+        'plantilla_precalificacion_tecnica_concurso' => ['id_concurso'],
         // tablas pivote de belongsToMany (sin modelo propio)
         'offerers_customers' => ['customer_id', 'offerer_id'],
         'types_groups' => ['type_id', 'group_id'],
