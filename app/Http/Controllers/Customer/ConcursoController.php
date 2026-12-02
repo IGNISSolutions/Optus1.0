@@ -3379,7 +3379,12 @@ class ConcursoController extends BaseController
         return $fechas;
     }
 
-    private function storeBidding($entity, $extra_fields, $rondaActual = 1)
+    /**
+     * $segundaRondaHabilitaActual: el valor de la base al editar. edit.tpl no manda
+     * SegundaRondaHabilita, así que si falta en el payload se conserva ese valor;
+     * al crear (o copiar) queda 'no' como siempre.
+     */
+    private function storeBidding($entity, $extra_fields, $rondaActual = 1, $segundaRondaHabilitaActual = 'no')
     {
         $result = [];
     
@@ -3429,7 +3434,7 @@ class ConcursoController extends BaseController
                     ? Carbon::createFromFormat('d-m-Y H:i', $entity->FechaLimiteTecnica)->format('Y-m-d H:i:s')
                     : null,
     
-                'segunda_ronda_habilita' => $entity->SegundaRondaHabilita ?? 'no',
+                'segunda_ronda_habilita' => $entity->SegundaRondaHabilita ?? ($segundaRondaHabilitaActual ?: 'no'),
                 'imagen' => isset($entity->Portrait) ? ($entity->Portrait->filename ?? null) : null,
                 'solicitud_compra' => $entity->SolicitudCompra ?? null,
                 'orden_compra' => $entity->OrdenCompra ?? null,
@@ -5742,7 +5747,12 @@ class ConcursoController extends BaseController
 
 
             // La ronda sale de la base: el payload puede traer fechas de rondas no alcanzadas.
-            $extra_fields = $this->storeBidding($entity, $extra_fields, $concurso->ronda_actual);
+            $extra_fields = $this->storeBidding(
+                $entity,
+                $extra_fields,
+                $concurso->ronda_actual,
+                $concurso->segunda_ronda_habilita
+            );
 
             //  $txt = fopen('Li9onelw.txt','w');
             //  fwrite($txt,json_encode($fecha_antigua));

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Controllers\Customer\ConcursoController;
 use App\Models\Concurso;
 use App\Models\Producto;
+use App\Models\TipoOperacion;
 use Slim\Http\Environment;
 use Slim\Http\Request;
 use Slim\Http\Response;
@@ -227,5 +228,197 @@ class CopiaLicitacionRondasTest extends ConUsuarioBorradoTestCase
         $concurso = Concurso::find($concurso->id);
         $this->assertSame('2026-12-28 18:00:00', $this->fecha($concurso->fecha_limite_economicas));
         $this->assertNull($concurso->tercera_ronda_fecha_limite);
+    }
+
+    /*
+     * segunda_ronda_habilita: edit.tpl no manda SegundaRondaHabilita, y storeBidding
+     * lo guardaba como 'no' en cada edición. En ronda 2 o más eso dejaba la
+     * licitación sin poder lanzar la ronda siguiente.
+     */
+
+    /** Lo que el front recibe y devuelve: edit.tpl no manda SegundaRondaHabilita. */
+    protected function formularioDelFront($action, Concurso $concurso)
+    {
+        $entity = $this->formulario($action, $concurso);
+        unset($entity['SegundaRondaHabilita']);
+
+        return $entity;
+    }
+
+    /** Guarda una licitación nueva (o una copia) como lo hace el front. */
+    protected function guardarCreacion(array $entity)
+    {
+        // createConcurso fija tipo_operacion = 2 (Licitación).
+        if (!TipoOperacion::find(2)) {
+            TipoOperacion::query()->insert(['id' => 2, 'nombre' => 'Licitación']);
+        }
+        $entity['concurso_fiscalizado'] = 'no';
+        $entity['OferentesAInvitar'] = [99];
+
+        $request = Request::createFromEnvironment(Environment::mock([
+            'REQUEST_METHOD' => 'POST',
+            'REQUEST_URI' => '/test',
+        ]))->withParsedBody(['Entity' => json_encode($entity)]);
+
+        return $this->jsonOf($this->controller(ConcursoController::class)->store(
+            $request,
+            new Response(),
+            ['type' => 'sobrecerrado']
+        ));
+    }
+
+    protected function ultimaLicitacionCreada()
+    {
+        return Concurso::orderBy('id', 'desc')->first();
+    }
+
+    public function testEditarEnRonda2SinElCampoConservaSegundaRondaHabilita()
+    {
+        $concurso = $this->licitacion([
+            'ronda_actual' => 2,
+            'segunda_ronda_habilita' => 'si',
+            'segunda_ronda_fecha_limite' => '2026-12-28 18:00:00',
+            'fecha_limite_economicas' => '2026-12-28 18:00:00',
+        ]);
+        $this->assertTrue($concurso->disponible_habilitar_segunda_ronda_economica);
+
+        $entity = $this->formularioDelFront('edit', $concurso);
+        $this->assertArrayNotHasKey('SegundaRondaHabilita', $entity);
+
+        $data = $this->guardarEdicion($concurso, $entity);
+
+        $this->assertTrue($data['success'], (string) $data['message']);
+        $concurso = Concurso::find($concurso->id);
+        $this->assertSame('si', $concurso->segunda_ronda_habilita);
+        $this->assertSame(2, (int) $concurso->ronda_actual);
+        $this->assertTrue(
+            $concurso->disponible_habilitar_segunda_ronda_economica,
+            'sigue pudiendo lanzar la ronda siguiente'
+        );
+        $this->assertTrue($concurso->economic_includes_second_round, 'el detalle sigue mostrando las fechas de ronda');
+    }
+
+    public function testNuevaRondaYDespuesEdicionDelFrontPermitenLanzarLaTercera()
+    {
+        $concurso = $this->licitacion();
+
+        $nuevaRonda = function (Concurso $concurso, $fecha) {
+            $request = Request::createFromEnvironment(Environment::mock([
+                'REQUEST_METHOD' => 'POST',
+                'REQUEST_URI' => '/test',
+            ]))->withParsedBody(['Data' => json_encode([
+                'ConcursoId' => $concurso->id,
+                'NewRoundDate' => $fecha,
+                'NuevaFechaCierreMuroConsulta' => null,
+                'CommentNewRound' => 'Mejoren precios',
+            ])]);
+
+            return $this->jsonOf($this->controller(ConcursoController::class)->sendSecondRound($request, new Response()));
+        };
+
+        $data = $nuevaRonda($concurso, '28-12-2026 18:00');
+        $this->assertTrue($data['success'], (string) $data['message']);
+        $concurso = Concurso::find($concurso->id);
+        $this->assertSame('si', $concurso->segunda_ronda_habilita);
+
+        $data = $this->guardarEdicion($concurso, $this->formularioDelFront('edit', $concurso));
+        $this->assertTrue($data['success'], (string) $data['message']);
+
+        $concurso = Concurso::find($concurso->id);
+        $this->assertSame('si', $concurso->segunda_ronda_habilita);
+        $this->assertTrue($concurso->disponible_habilitar_segunda_ronda_economica);
+
+        $data = $nuevaRonda($concurso, '30-12-2026 18:00');
+        $this->assertTrue($data['success'], (string) $data['message']);
+        $concurso = Concurso::find($concurso->id);
+        $this->assertSame(3, (int) $concurso->ronda_actual);
+        $this->assertSame('2026-12-30 18:00:00', $this->fecha($concurso->tercera_ronda_fecha_limite));
+    }
+
+    public function testEditarMandandoSegundaRondaHabilitaLoCambia()
+    {
+        $concurso = $this->licitacion([
+            'ronda_actual' => 2,
+            'segunda_ronda_habilita' => 'si',
+            'segunda_ronda_fecha_limite' => '2026-12-28 18:00:00',
+            'fecha_limite_economicas' => '2026-12-28 18:00:00',
+        ]);
+
+        $entity = $this->formularioDelFront('edit', $concurso);
+        $entity['SegundaRondaHabilita'] = 'no';
+        $data = $this->guardarEdicion($concurso, $entity);
+
+        $this->assertTrue($data['success'], (string) $data['message']);
+        $this->assertSame('no', Concurso::find($concurso->id)->segunda_ronda_habilita);
+
+        $otra = $this->licitacion();
+        $entity = $this->formularioDelFront('edit', $otra);
+        $entity['SegundaRondaHabilita'] = 'si';
+        $data = $this->guardarEdicion($otra, $entity);
+
+        $this->assertTrue($data['success'], (string) $data['message']);
+        $this->assertSame('si', Concurso::find($otra->id)->segunda_ronda_habilita);
+    }
+
+    public function testCrearSinElCampoGuardaNoYMandandoloGuardaLoQueViene()
+    {
+        $request = Request::createFromEnvironment(Environment::mock([
+            'REQUEST_METHOD' => 'GET',
+            'REQUEST_URI' => '/test',
+        ]));
+        $form = $this->jsonOf($this->controller(ConcursoController::class)->editOrCreate(
+            $request,
+            new Response(),
+            ['action' => 'create', 'type' => 'sobrecerrado']
+        ));
+        $this->assertTrue($form['success'], (string) $form['message']);
+
+        foreach (['' => 'no', 'si' => 'si'] as $enviado => $esperado) {
+            $entity = $form['data']['list'];
+            $entity['Nombre'] = 'Nueva ' . $esperado;
+            $entity['AreaUsr'] = 'Compras';
+            $entity['TipoConvocatoria'] = 1;
+            $entity['Moneda'] = 1;
+            $entity['TipoLicitacion'] = 'compra';
+            unset($entity['SegundaRondaHabilita']);
+            if ($enviado) {
+                $entity['SegundaRondaHabilita'] = $enviado;
+            }
+            $entity['Products'] = [[
+                'name' => 'Item',
+                'quantity' => 10,
+                'minimum_quantity' => 1,
+                'measurement_id' => 1,
+            ]];
+
+            $data = $this->guardarCreacion($entity);
+
+            $this->assertTrue($data['success'], (string) $data['message']);
+            $nueva = $this->ultimaLicitacionCreada();
+            $this->assertSame('Nueva ' . $esperado, $nueva->nombre);
+            $this->assertSame($esperado, $nueva->segunda_ronda_habilita);
+        }
+    }
+
+    public function testCopiarDeUnaEnRonda2SinElCampoGuardaNo()
+    {
+        $original = $this->licitacion([
+            'ronda_actual' => 2,
+            'segunda_ronda_habilita' => 'si',
+            'segunda_ronda_fecha_limite' => '2026-12-28 18:00:00',
+            'fecha_limite_economicas' => '2026-12-28 18:00:00',
+        ]);
+
+        $entity = $this->formularioDelFront('create', $original);
+        $entity['Nombre'] = 'Copia';
+
+        $data = $this->guardarCreacion($entity);
+
+        $this->assertTrue($data['success'], (string) $data['message']);
+        $copia = $this->ultimaLicitacionCreada();
+        $this->assertSame('Copia', $copia->nombre);
+        $this->assertNotEquals($original->id, $copia->id);
+        $this->assertSame('no', $copia->segunda_ronda_habilita);
+        $this->assertSame('si', Concurso::find($original->id)->segunda_ronda_habilita, 'la original no se toca');
     }
 }
